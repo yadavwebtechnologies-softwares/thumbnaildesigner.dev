@@ -94,7 +94,7 @@
     let resizeObserver = null;
 
     const FONT_URL = new URL(
-        "./fonts/fonts/jyotirupa.ttf",
+        "./fonts/fonts/Jyotirupa.ttf",
         window.location.href
     ).href;
 
