@@ -1179,12 +1179,10 @@ p, li {
                 imageTimeout: 15000
             });
 
-            // ---- Slice and build PDF ----
+            // ---- Build PDF: content-aware vertical placement ----
             const pageSlicePx = Math.round(pageHeightPx * captureScale);
-            const totalPages = Math.max(
-                1,
-                Math.ceil(canvas.height / pageSlicePx)
-            );
+            const canvasH = canvas.height;
+            const canvasW = canvas.width;
 
             const pdf = new jsPDF({
                 orientation: orientation,
@@ -1193,52 +1191,84 @@ p, li {
                 compress: true
             });
 
-            for (let i = 0; i < totalPages; i++) {
+            /* ---- CASE A: content fits on one page → center vertically ---- */
+            if (canvasH <= pageSlicePx) {
 
-                if (i > 0) pdf.addPage();
-
-                const sliceY = i * pageSlicePx;
-                const sliceH = Math.min(
-                    pageSlicePx,
-                    canvas.height - sliceY
-                );
-
-                if (sliceH <= 0) continue;
-
-                const slice = document.createElement("canvas");
-                slice.width = canvas.width;
-                slice.height = sliceH;
-
-                const sctx = slice.getContext("2d");
-
-                sctx.fillStyle = "#ffffff";
-                sctx.fillRect(0, 0, slice.width, slice.height);
-
-                sctx.drawImage(
-                    canvas,
-                    0, sliceY, canvas.width, sliceH,
-                    0, 0, canvas.width, sliceH
-                );
-
-                const imgData = slice.toDataURL("image/jpeg", 0.95);
-
-                // Height in mm derived from canvas pixel ratio
                 const imgHeightMm =
-                    (sliceH / canvas.width) * contentWidthMm;
+                    (canvasH / canvasW) * contentWidthMm;
+
+                // Equal top & bottom margins
+                const yOffsetMm =
+                    marginMm + (contentHeightMm - imgHeightMm) / 2;
+
+                const imgData = canvas.toDataURL("image/jpeg", 0.95);
 
                 pdf.addImage(
                     imgData,
                     "JPEG",
                     marginMm,
-                    marginMm,
+                    yOffsetMm,
                     contentWidthMm,
                     imgHeightMm,
                     undefined,
                     "FAST"
                 );
 
-                slice.width = 1;
-                slice.height = 1;
+            /* ---- CASE B: content spans multiple pages → natural flow ---- */
+            } else {
+
+                const totalPages = Math.max(
+                    1,
+                    Math.ceil(canvasH / pageSlicePx)
+                );
+
+                for (let i = 0; i < totalPages; i++) {
+
+                    if (i > 0) pdf.addPage();
+
+                    const sliceY = i * pageSlicePx;
+                    const sliceH = Math.min(
+                        pageSlicePx,
+                        canvasH - sliceY
+                    );
+
+                    if (sliceH <= 0) continue;
+
+                    const slice = document.createElement("canvas");
+                    slice.width = canvasW;
+                    slice.height = sliceH;
+
+                    const sctx = slice.getContext("2d");
+
+                    sctx.fillStyle = "#ffffff";
+                    sctx.fillRect(0, 0, slice.width, slice.height);
+
+                    sctx.drawImage(
+                        canvas,
+                        0, sliceY, canvasW, sliceH,
+                        0, 0, canvasW, sliceH
+                    );
+
+                    const imgData = slice.toDataURL("image/jpeg", 0.95);
+
+                    const imgHeightMm =
+                        (sliceH / canvasW) * contentWidthMm;
+
+                    pdf.addImage(
+                        imgData,
+                        "JPEG",
+                        marginMm,
+                        marginMm,
+                        contentWidthMm,
+                        imgHeightMm,
+                        undefined,
+                        "FAST"
+                    );
+
+                    slice.width = 1;
+                    slice.height = 1;
+
+                }
 
             }
 
