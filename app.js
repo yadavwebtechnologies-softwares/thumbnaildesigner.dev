@@ -1,256 +1,1523 @@
-<!DOCTYPE html>
+/* =====================================================
+   THUMBNAIL DESIGNER.DEV
+   Rendering & Export Engine
+   Version 1.1
+   - PNG / JPG / WebP image export (aspect ratio)
+   - A4 PDF export (independent, multi-page, portrait/landscape)
+===================================================== */
+
+"use strict";
+
+(() => {
+
+    /* ================================================
+       ELEMENT REFERENCES
+    ================================================ */
+
+    const codeInput = document.getElementById("designCode");
+    const codeFile = document.getElementById("codeFile");
+
+    const runButton = document.getElementById("runDesign");
+    const clearButton = document.getElementById("clearCode");
+    const exportButton = document.getElementById("exportDesign");
+
+    const exportA4PortraitBtn = document.getElementById("exportA4Portrait");
+    const exportA4LandscapeBtn = document.getElementById("exportA4Landscape");
+
+    const aspectRatio = document.getElementById("aspectRatio");
+    const exportFormat = document.getElementById("exportFormat");
+
+    const iframe = document.getElementById("designPreview");
+    const canvasWrapper = document.getElementById("canvasWrapper");
+    const previewWorkspace = document.querySelector(".preview-workspace");
+
+    const codeStatus = document.getElementById("codeStatus");
+    const previewStatus = document.getElementById("previewStatus");
+
+    const dimensionLabel = document.getElementById("dimensionLabel");
+    const previewRatio = document.getElementById("previewRatio");
+    const previewResolution = document.getElementById("previewResolution");
+
+
+    /* ================================================
+       ASPECT RATIO CONFIGURATION
+
+       Longest output dimension = 2160px
+       Render scale = 2x
+       Used by IMAGE export only. A4 PDF does NOT use this.
+    ================================================ */
+
+    const RATIOS = {
+
+        "1:1": {
+            width: 2160,
+            height: 2160,
+            baseWidth: 1080,
+            baseHeight: 1080
+        },
+
+        "16:9": {
+            width: 2160,
+            height: 1215,
+            baseWidth: 1080,
+            baseHeight: 607.5
+        },
+
+        "9:16": {
+            width: 1215,
+            height: 2160,
+            baseWidth: 607.5,
+            baseHeight: 1080
+        },
+
+        "4:3": {
+            width: 2160,
+            height: 1620,
+            baseWidth: 1080,
+            baseHeight: 810
+        },
+
+        "4:5": {
+            width: 1728,
+            height: 2160,
+            baseWidth: 864,
+            baseHeight: 1080
+        }
+
+    };
+
+
+    /* ================================================
+       APPLICATION STATE
+    ================================================ */
+
+    let lastRenderedCode = "";
+
+    let isRendering = false;
+    let isExporting = false;
+
+    let resizeObserver = null;
+
+    const FONT_URL = new URL(
+        "./fonts/fonts/Jyotirupa.ttf",
+        window.location.href
+    ).href;
+
+
+    /* ================================================
+       STATUS MANAGEMENT
+    ================================================ */
+
+    function setCodeStatus(message) {
+        codeStatus.textContent = message;
+    }
+
+    function setPreviewStatus(message) {
+        previewStatus.textContent = message;
+    }
+
+    function setButtonState(button, disabled, text) {
+
+        button.disabled = disabled;
+
+        if (text !== undefined) {
+            button.textContent = text;
+        }
+
+        button.style.opacity = disabled ? "0.65" : "1";
+        button.style.cursor = disabled ? "not-allowed" : "pointer";
+
+    }
+
+
+    /* ================================================
+       GET CURRENT RATIO
+    ================================================ */
+
+    function getRatioConfig() {
+
+        const ratio = aspectRatio.value;
+
+        return RATIOS[ratio] || RATIOS["1:1"];
+
+    }
+
+
+    /* ================================================
+       UPDATE CANVAS DIMENSIONS
+    ================================================ */
+
+    function updateDimensions() {
+
+        const ratio = aspectRatio.value;
+        const config = getRatioConfig();
+
+        const dimensions =
+            `${config.width} × ${config.height} px`;
+
+        dimensionLabel.textContent = dimensions;
+
+        previewRatio.textContent = `Ratio: ${ratio}`;
+
+        previewResolution.textContent = dimensions;
+
+        canvasWrapper.style.aspectRatio =
+            `${config.width} / ${config.height}`;
+
+        updatePreviewGeometry();
+
+    }
+
+
+    /* ================================================
+       RESPONSIVE LIVE PREVIEW
+
+       The iframe uses a fixed logical viewport.
+       The dashboard only scales its visual display.
+    ================================================ */
+
+    function updatePreviewGeometry() {
+
+        const config = getRatioConfig();
+
+        const availableWidth = Math.max(
+            100,
+            previewWorkspace.clientWidth - 30
+        );
+
+        const availableHeight = Math.max(
+            180,
+            Math.min(window.innerHeight * 0.72, 780)
+        );
+
+        const scale = Math.min(
+            availableWidth / config.baseWidth,
+            availableHeight / config.baseHeight
+        );
+
+        const displayWidth = config.baseWidth * scale;
+        const displayHeight = config.baseHeight * scale;
+
+        canvasWrapper.style.width = `${displayWidth}px`;
+        canvasWrapper.style.height = `${displayHeight}px`;
+
+        iframe.style.position = "absolute";
+        iframe.style.top = "0";
+        iframe.style.left = "0";
+
+        iframe.style.width = `${config.baseWidth}px`;
+        iframe.style.height = `${config.baseHeight}px`;
+
+        iframe.style.transformOrigin = "top left";
+        iframe.style.transform = `scale(${scale})`;
+
+    }
+
+
+    /* ================================================
+       LOAD EXTERNAL LIBRARIES
+
+       html2canvas = HTML to Canvas
+       jsPDF = Canvas to PDF
+    ================================================ */
+
+    function loadLibrary(url, globalName) {
+
+        return new Promise((resolve, reject) => {
+
+            if (globalName === "html2canvas" && window.html2canvas) {
+                resolve(window.html2canvas);
+                return;
+            }
+
+            if (globalName === "jspdf" && window.jspdf?.jsPDF) {
+                resolve(window.jspdf.jsPDF);
+                return;
+            }
+
+            const existing = document.querySelector(
+                `script[data-library="${globalName}"]`
+            );
+
+            if (existing) {
+
+                existing.addEventListener("load", () => {
+
+                    const loaded =
+                        globalName === "html2canvas"
+                            ? window.html2canvas
+                            : window.jspdf?.jsPDF;
+
+                    loaded ? resolve(loaded) : reject(
+                        new Error(`${globalName} failed to initialize.`)
+                    );
+
+                }, { once: true });
+
+                existing.addEventListener("error", () => {
+                    reject(new Error(`${globalName} failed to load.`));
+                }, { once: true });
+
+                return;
+            }
+
+            const script = document.createElement("script");
+
+            script.src = url;
+            script.async = true;
+            script.crossOrigin = "anonymous";
+            script.referrerPolicy = "no-referrer";
+
+            script.dataset.library = globalName;
+
+            script.onload = () => {
+
+                const loaded =
+                    globalName === "html2canvas"
+                        ? window.html2canvas
+                        : window.jspdf?.jsPDF;
+
+                if (loaded) {
+                    resolve(loaded);
+                } else {
+                    reject(
+                        new Error(`${globalName} failed to initialize.`)
+                    );
+                }
+
+            };
+
+            script.onerror = () => {
+                reject(new Error(`Unable to load ${globalName}. Check internet connection.`));
+            };
+
+            document.head.appendChild(script);
+
+        });
+
+    }
+
+
+    async function loadRequiredLibraries() {
+
+        const [html2canvas, jsPDF] = await Promise.all([
+
+            loadLibrary(
+                "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js",
+                "html2canvas"
+            ),
+
+            loadLibrary(
+                "https://unpkg.com/jspdf@4.2.1/dist/jspdf.umd.min.js",
+                "jspdf"
+            )
+
+        ]);
+
+        return {
+            html2canvas,
+            jsPDF
+        };
+
+    }
+
+
+    /* ================================================
+       PREPARE IMPORTED HTML
+
+       Automatically make Jyotirupa available.
+       No TTF embedding inside design code.
+    ================================================ */
+
+    function prepareHTML(source) {
+
+        let html = source.trim();
+
+        if (!html) {
+            throw new Error("Please enter or import HTML design code.");
+        }
+
+        if (!/<html[\s>]/i.test(html)) {
+
+            html = `
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                    <meta charset="UTF-8">
+                </head>
+                <body>
+                    ${html}
+                </body>
+                </html>
+            `;
+
+        }
+
+        const fontStyle = `
+            <style id="thumbnail-designer-font">
+
+                @font-face {
+                    font-family: "Jyotirupa";
+                    src: url("${FONT_URL}") format("truetype");
+                    font-display: swap;
+                }
+
+                html, body {
+                    width: 100% !important;
+                    height: 100% !important;
+                    min-width: 0 !important;
+                    min-height: 0 !important;
+                    margin: 0 !important;
+                    overflow: hidden !important;
+                }
+
+            </style>
+        `;
+
+        const baseTag = `
+            <base href="${new URL("./", window.location.href).href}">
+        `;
+
+        const viewportTag = `
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        `;
+
+        if (!/<head[\s>]/i.test(html)) {
+
+            html = html.replace(
+                /<html([^>]*)>/i,
+                `<html$1><head>${viewportTag}</head>`
+            );
+
+        }
+
+        if (!/<base[\s>]/i.test(html)) {
+            html = html.replace(/<head([^>]*)>/i, `<head$1>${baseTag}`);
+        }
+
+        if (!/<meta[^>]+name=["']viewport["']/i.test(html)) {
+
+            html = html.replace(
+                /<head([^>]*)>/i,
+                `<head$1>${viewportTag}`
+            );
+
+        }
+
+        html = html.replace(
+            /<\/head>/i,
+            `${fontStyle}</head>`
+        );
+
+        return html;
+
+    }
+
+
+    /* ================================================
+       WAIT FOR PREVIEW TO LOAD
+    ================================================ */
+
+    function waitForIframe() {
+
+        return new Promise((resolve, reject) => {
+
+            const timeout = setTimeout(() => {
+
+                reject(
+                    new Error("Preview loading timed out. Check your design code.")
+                );
+
+            }, 20000);
+
+            iframe.onload = () => {
+
+                clearTimeout(timeout);
+
+                resolve();
+
+            };
+
+            iframe.onerror = () => {
+
+                clearTimeout(timeout);
+
+                reject(
+                    new Error("Unable to load design preview.")
+                );
+
+            };
+
+        });
+
+    }
+
+
+    /* ================================================
+       WAIT FOR IMAGES
+    ================================================ */
+
+    async function waitForImages(doc) {
+
+        const images = Array.from(doc.images);
+
+        await Promise.all(
+
+            images.map(async (img) => {
+
+                if (!img.complete) {
+
+                    await new Promise((resolve) => {
+
+                        const timeout = setTimeout(resolve, 12000);
+
+                        img.addEventListener("load", () => {
+                            clearTimeout(timeout);
+                            resolve();
+                        }, { once: true });
+
+                        img.addEventListener("error", () => {
+                            clearTimeout(timeout);
+                            resolve();
+                        }, { once: true });
+
+                    });
+
+                }
+
+                if (img.complete && img.naturalWidth > 0 && img.decode) {
+
+                    try {
+                        await img.decode();
+                    } catch (error) {
+                        // Continue if browser cannot decode an image.
+                    }
+
+                }
+
+            })
+
+        );
+
+    }
+
+
+    /* ================================================
+       WAIT FOR FONTS AND DOCUMENT RENDERING
+    ================================================ */
+
+    async function waitForFonts(doc) {
+
+        if (!doc.fonts) {
+            return;
+        }
+
+        try {
+
+            await doc.fonts.load('16px "Jyotirupa"');
+
+            await doc.fonts.ready;
+
+        } catch (error) {
+
+            console.warn("Font loading warning:", error);
+
+        }
+
+    }
+
+
+    async function waitForPaint() {
+
+        await new Promise(resolve => {
+            requestAnimationFrame(() => {
+                requestAnimationFrame(resolve);
+            });
+        });
+
+    }
+
+
+    /* ================================================
+       RUN DESIGN
+    ================================================ */
+
+    async function renderDesign() {
+
+        if (isRendering) return;
+
+        const source = codeInput.value.trim();
+
+        if (!source) {
+
+            alert("Please enter or import your design code first.");
+
+            return;
+
+        }
+
+        isRendering = true;
+
+        setButtonState(
+            runButton,
+            true,
+            "Rendering..."
+        );
+
+        setPreviewStatus("Rendering");
+        setCodeStatus("Processing...");
+
+        try {
+
+            const preparedHTML = prepareHTML(source);
+
+            const loaded = waitForIframe();
+
+            iframe.srcdoc = preparedHTML;
+
+            await loaded;
+
+            const doc = iframe.contentDocument;
+
+            if (!doc) {
+                throw new Error("Unable to access design preview.");
+            }
+
+            await Promise.all([
+
+                waitForFonts(doc),
+
+                waitForImages(doc)
+
+            ]);
+
+            await waitForPaint();
+
+            lastRenderedCode = source;
+
+            setPreviewStatus("Ready");
+            setCodeStatus("Design loaded successfully");
+
+        } catch (error) {
+
+            console.error("Rendering error:", error);
+
+            setPreviewStatus("Error");
+            setCodeStatus("Rendering failed");
+
+            alert(error.message || "Unable to render design.");
+
+        } finally {
+
+            isRendering = false;
+
+            setButtonState(
+                runButton,
+                false,
+                "Run Design"
+            );
+
+            updatePreviewGeometry();
+
+        }
+
+    }
+
+
+    /* ================================================
+       ENSURE DESIGN IS RENDERED BEFORE EXPORT
+    ================================================ */
+
+    async function ensureRendered() {
+
+        if (!codeInput.value.trim()) {
+
+            throw new Error("Please enter your design code first.");
+
+        }
+
+        if (
+            lastRenderedCode !== codeInput.value.trim() ||
+            !iframe.contentDocument
+        ) {
+
+            await renderDesign();
+
+        }
+
+        if (
+            !iframe.contentDocument ||
+            lastRenderedCode !== codeInput.value.trim()
+        ) {
+
+            throw new Error("Design preview is not ready. Please run the design again.");
+
+        }
+
+    }
+
+
+    /* ================================================
+       CAPTURE HIGH-RESOLUTION CANVAS
+
+       Used by IMAGE export (PNG/JPG/WebP) only.
+       Aspect-ratio-driven. Independent of A4 PDF.
+    ================================================ */
+
+    async function generateCanvas() {
+
+        await ensureRendered();
+
+        const config = getRatioConfig();
+
+        const doc = iframe.contentDocument;
+
+        await waitForFonts(doc);
+
+        await waitForImages(doc);
+
+        await waitForPaint();
+
+        const { html2canvas } = await loadRequiredLibraries();
+
+        // Round base dimensions to integers to avoid sub-pixel
+        // mismatch in html2canvas (which would cause 1px distortion).
+        const baseW = Math.round(config.baseWidth);
+        const baseH = Math.round(config.baseHeight);
+        const captureScale = config.width / baseW;
+
+        const originalCanvas = await html2canvas(
+            doc.documentElement,
+            {
+
+                width: config.width,
+                height: config.height,
+
+                windowWidth: baseW,
+                windowHeight: baseH,
+
+                x: 0,
+                y: 0,
+
+                scrollX: 0,
+                scrollY: 0,
+
+                scale: captureScale,
+
+                backgroundColor: null,
+
+                useCORS: true,
+
+                allowTaint: false,
+
+                logging: false,
+
+                foreignObjectRendering: false,
+
+                imageTimeout: 15000
+
+            }
+        );
+
+
+        // Enforce exact output dimensions.
+
+        const finalCanvas = document.createElement("canvas");
+
+        finalCanvas.width = config.width;
+        finalCanvas.height = config.height;
+
+        const context = finalCanvas.getContext("2d", {
+            alpha: true
+        });
+
+        if (!context) {
+            throw new Error("Unable to create export canvas.");
+        }
+
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = "high";
+
+        context.drawImage(
+            originalCanvas,
+            0,
+            0,
+            config.width,
+            config.height
+        );
+
+        originalCanvas.width = 1;
+        originalCanvas.height = 1;
+
+        return finalCanvas;
+
+    }
+
+
+    /* ================================================
+       FILE NAME GENERATOR (image)
+    ================================================ */
+
+    function getFileName(extension) {
+
+        let title = "thumbnail";
+
+        try {
+
+            title =
+                iframe.contentDocument?.title?.trim() ||
+                "thumbnail";
+
+        } catch (error) {
+
+            title = "thumbnail";
+
+        }
+
+        title = title
+            .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
+            .replace(/\s+/g, "-")
+            .slice(0, 70);
+
+        const ratio = aspectRatio.value.replace(":", "x");
+
+        return `${title}_${ratio}.${extension}`;
+
+    }
+
+
+    /* ================================================
+       DOWNLOAD BLOB
+    ================================================ */
+
+    function downloadBlob(blob, filename) {
+
+        const url = URL.createObjectURL(blob);
+
+        const anchor = document.createElement("a");
+
+        anchor.href = url;
+        anchor.download = filename;
+
+        document.body.appendChild(anchor);
+
+        anchor.click();
+
+        anchor.remove();
+
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 30000);
+
+    }
+
+
+    /* ================================================
+       CANVAS TO BLOB
+    ================================================ */
+
+    function canvasToBlob(canvas, mimeType, quality) {
+
+        return new Promise((resolve, reject) => {
+
+            canvas.toBlob(
+                blob => {
+
+                    if (!blob) {
+
+                        reject(
+                            new Error("Unable to create image file.")
+                        );
+
+                        return;
+
+                    }
+
+                    resolve(blob);
+
+                },
+                mimeType,
+                quality
+            );
+
+        });
+
+    }
+
+
+    /* ================================================
+       EXPORT IMAGE (PNG / JPG / WebP)
+
+       Uses the selected aspect ratio. Independent of A4 PDF.
+    ================================================ */
+
+    async function exportImage(canvas, format) {
+
+        let mimeType;
+
+        let extension;
+
+        let quality;
+
+        switch (format) {
+
+            case "jpg":
+
+                mimeType = "image/jpeg";
+                extension = "jpg";
+                quality = 0.96;
+
+                break;
+
+            case "webp":
+
+                mimeType = "image/webp";
+                extension = "webp";
+                quality = 0.96;
+
+                break;
+
+            default:
+
+                mimeType = "image/png";
+                extension = "png";
+                quality = undefined;
+
+        }
+
+
+        // JPEG requires a solid background.
+
+        if (format === "jpg") {
+
+            const whiteCanvas = document.createElement("canvas");
+
+            whiteCanvas.width = canvas.width;
+            whiteCanvas.height = canvas.height;
+
+            const context = whiteCanvas.getContext("2d");
+
+            context.fillStyle = "#ffffff";
+
+            context.fillRect(
+                0,
+                0,
+                whiteCanvas.width,
+                whiteCanvas.height
+            );
+
+            context.drawImage(canvas, 0, 0);
+
+            canvas = whiteCanvas;
+
+        }
+
+        const blob = await canvasToBlob(
+            canvas,
+            mimeType,
+            quality
+        );
+
+        const actualExtension =
+            format === "webp" && blob.type !== "image/webp"
+                ? "png"
+                : extension;
+
+        downloadBlob(
+            blob,
+            getFileName(actualExtension)
+        );
+
+    }
+
+
+    /* ================================================
+       A4 PDF EXPORT (independent system)
+
+       Renders the user's design as an HTML flow at A4
+       content width, then paginates at A4 content height.
+
+       - Uses fixed A4 content width and height (mm).
+       - Never reads aspectRatio. Fully independent of PNG.
+       - Injects its own @font-face using the same FONT_URL.
+       - Multi-block via ---ASM--- separator (each block
+         starts a new page, natural flow within).
+       - Slices tall canvas into A4 pages via jsPDF.
+    ================================================ */
+
+    function bodyOfBlock(block) {
+
+        const m = block.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+
+        if (m) return m[1];
+
+        return block
+            .replace(/<!DOCTYPE[^>]*>/gi, "")
+            .replace(/<head[\s\S]*?<\/head>/gi, "")
+            .replace(/<\/?html[^>]*>/gi, "")
+            .replace(/<body[^>]*>|<\/body>/gi, "");
+
+    }
+
+
+    function buildA4FileName(docTitle, orientation) {
+
+        let title = (docTitle || "").trim() || "design";
+
+        title = title
+            .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
+            .replace(/\s+/g, "-")
+            .slice(0, 70);
+
+        return `${title}_A4_${orientation}.pdf`;
+
+    }
+
+
+    async function exportA4PDF(orientation) {
+
+        if (isExporting || isRendering) return;
+
+        const source = codeInput.value.trim();
+
+        if (!source) {
+            alert("Please enter or import your design code first.");
+            return;
+        }
+
+        isExporting = true;
+
+        const triggerButton =
+            orientation === "landscape"
+                ? exportA4LandscapeBtn
+                : exportA4PortraitBtn;
+
+        const originalLabel =
+            orientation === "landscape"
+                ? "A4 Landscape PDF"
+                : "A4 Portrait PDF";
+
+        if (triggerButton) {
+            setButtonState(triggerButton, true, "Exporting PDF...");
+        }
+
+        setPreviewStatus("Exporting A4 PDF");
+
+        // ---- A4 constants (mm → CSS px at 96 DPI) ----
+        const isLandscape = orientation === "landscape";
+        const pageWidthMm = isLandscape ? 297 : 210;
+        const pageHeightMm = isLandscape ? 210 : 297;
+        const marginMm = 15;
+        const contentWidthMm = pageWidthMm - marginMm * 2;
+        const contentHeightMm = pageHeightMm - marginMm * 2;
+
+        const MM_TO_PX = 96 / 25.4;
+        const contentWidthPx = contentWidthMm * MM_TO_PX;
+        const pageHeightPx = contentHeightMm * MM_TO_PX;
+
+        // ---- Extract content blocks ----
+        let blocks;
+
+        if (source.indexOf("---ASM---") !== -1) {
+
+            blocks = source
+                .split(/---ASM---/g)
+                .map(block => bodyOfBlock(block.trim()))
+                .filter(block => block);
+
+        } else if (/<html[\s>]/i.test(source)) {
+
+            blocks = [bodyOfBlock(source)];
+
+        } else {
+
+            blocks = [source];
+
+        }
+
+        const contentHTML = blocks
+            .map(block => `<div class="a4-block">${block}</div>`)
+            .join("\n");
+
+        // ---- Build offscreen iframe HTML ----
+        const docHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#ffffff">
-
-    <title>Thumbnail Designer.dev</title>
-
-    <link rel="stylesheet" href="style.css">
-
-    <!-- Jyotirupa Font: Loaded from repository root folder -->
-    <link rel="preload"
-          href="./fonts/fonts/Jyotirupa.ttf"
-          as="font"
-          type="font/ttf"
-          crossorigin>
-
-    <style>
-        @font-face {
-            font-family: "Jyotirupa";
-            src: url("./fonts/fonts/Jyotirupa.ttf") format("truetype");
-            font-display: swap;
-        }
-    </style>
-
-    <script src="app.js" defer></script>
+<meta charset="UTF-8">
+<style>
+@font-face {
+    font-family: "Jyotirupa";
+    src: url("${FONT_URL}") format("truetype");
+    font-display: swap;
+}
+* { box-sizing: border-box; }
+html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    overflow: visible;
+}
+body {
+    width: ${contentWidthPx}px;
+    font-family: "Jyotirupa", "Noto Sans Assamese", sans-serif;
+    line-height: 1.5;
+    color: #000000;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+.a4-block {
+    page-break-after: always;
+    break-after: page;
+}
+.a4-block:last-of-type {
+    page-break-after: auto;
+    break-after: auto;
+}
+img, table, tr, pre {
+    max-width: 100%;
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+h1, h2, h3, h4 {
+    page-break-after: avoid;
+    break-after: avoid;
+}
+p, li {
+    orphans: 3;
+    widows: 3;
+}
+</style>
 </head>
+<body>${contentHTML}</body>
+</html>`;
+
+        // ---- Create offscreen iframe ----
+        const frame = document.createElement("iframe");
+        frame.setAttribute("aria-hidden", "true");
+        frame.style.cssText =
+            "position:fixed;left:-99999px;top:0;border:0;visibility:hidden;" +
+            "width:" + contentWidthPx + "px;height:100px;";
+        document.body.appendChild(frame);
+
+        try {
+
+            await new Promise(resolve => {
+                frame.onload = resolve;
+                frame.srcdoc = docHtml;
+            });
+
+            const idoc = frame.contentDocument;
+
+            if (!idoc) {
+                throw new Error("Unable to create A4 document.");
+            }
+
+            // ---- Wait for fonts ----
+            try {
+                if (idoc.fonts) {
+                    await idoc.fonts.load('16px "Jyotirupa"');
+                    await idoc.fonts.ready;
+                }
+            } catch (error) {
+                console.warn("A4 font wait warning:", error);
+            }
+
+            // ---- Wait for images / paint ----
+            await waitForImages(idoc);
+            await waitForPaint();
+
+            // ---- Measure and enlarge iframe ----
+            const fullHeight = Math.max(
+                idoc.documentElement.scrollHeight,
+                idoc.body.scrollHeight,
+                pageHeightPx
+            );
+
+            frame.style.height = fullHeight + "px";
+            await waitForPaint();
+
+            // ---- Capture ----
+            const captureScale = 2;
+            const { html2canvas, jsPDF } = await loadRequiredLibraries();
+
+            const canvas = await html2canvas(idoc.documentElement, {
+                width: contentWidthPx,
+                height: fullHeight,
+                windowWidth: contentWidthPx,
+                windowHeight: fullHeight,
+                scale: captureScale,
+                backgroundColor: "#ffffff",
+                useCORS: true,
+                allowTaint: false,
+                logging: false,
+                foreignObjectRendering: false,
+                imageTimeout: 15000
+            });
 
-<body>
+            // ---- Slice and build PDF ----
+            const pageSlicePx = Math.round(pageHeightPx * captureScale);
+            const totalPages = Math.max(
+                1,
+                Math.ceil(canvas.height / pageSlicePx)
+            );
 
-    <div class="app-container">
+            const pdf = new jsPDF({
+                orientation: orientation,
+                unit: "mm",
+                format: "a4",
+                compress: true
+            });
 
-        <!-- HEADER -->
-        <header class="app-header">
+            for (let i = 0; i < totalPages; i++) {
 
-            <div class="brand">
-                <div class="brand-icon">T</div>
+                if (i > 0) pdf.addPage();
 
-                <div class="brand-info">
-                    <h1>Thumbnail Designer<span>.dev</span></h1>
-                    <p>Design & Export Studio</p>
-                </div>
-            </div>
+                const sliceY = i * pageSlicePx;
+                const sliceH = Math.min(
+                    pageSlicePx,
+                    canvas.height - sliceY
+                );
 
-            <div class="header-status">
-                <span class="status-dot"></span>
-                Ready
-            </div>
+                if (sliceH <= 0) continue;
 
-        </header>
+                const slice = document.createElement("canvas");
+                slice.width = canvas.width;
+                slice.height = sliceH;
 
+                const sctx = slice.getContext("2d");
 
-        <!-- MAIN DASHBOARD -->
-        <main class="dashboard">
+                sctx.fillStyle = "#ffffff";
+                sctx.fillRect(0, 0, slice.width, slice.height);
 
-            <!-- LEFT: DESIGN EDITOR -->
-            <section class="editor-panel">
+                sctx.drawImage(
+                    canvas,
+                    0, sliceY, canvas.width, sliceH,
+                    0, 0, canvas.width, sliceH
+                );
 
-                <div class="section-heading">
-                    <div>
-                        <h2>Design Editor</h2>
-                        <p>Import or paste your HTML design code.</p>
-                    </div>
-                </div>
+                const imgData = slice.toDataURL("image/jpeg", 0.95);
 
+                // Height in mm derived from canvas pixel ratio
+                const imgHeightMm =
+                    (sliceH / canvas.width) * contentWidthMm;
 
-                <!-- IMPORT CODE -->
-                <div class="editor-toolbar">
+                pdf.addImage(
+                    imgData,
+                    "JPEG",
+                    marginMm,
+                    marginMm,
+                    contentWidthMm,
+                    imgHeightMm,
+                    undefined,
+                    "FAST"
+                );
 
-                    <label for="codeFile" class="secondary-button">
-                        Import Code
-                    </label>
+                slice.width = 1;
+                slice.height = 1;
 
-                    <input
-                        type="file"
-                        id="codeFile"
-                        accept=".html,.htm,.txt"
-                        hidden
-                    >
+            }
 
-                    <button id="clearCode" class="secondary-button">
-                        Clear
-                    </button>
+            // ---- Save ----
+            const docTitle =
+                (idoc.title || "").trim() || "design";
 
-                </div>
+            pdf.save(buildA4FileName(docTitle, orientation));
 
+            canvas.width = 1;
+            canvas.height = 1;
 
-                <!-- CODE INPUT -->
-                <div class="code-container">
+            setPreviewStatus("A4 PDF exported");
 
-                    <div class="code-header">
-                        <span>HTML / CSS Design Code</span>
-                        <span id="codeStatus">No design loaded</span>
-                    </div>
+        } catch (error) {
 
-                    <textarea
-                        id="designCode"
-                        spellcheck="false"
-                        placeholder="Paste your complete HTML / CSS design code here...
+            console.error("A4 PDF error:", error);
 
-Jyotirupa is linked automatically — do NOT paste @font-face.
+            setPreviewStatus("PDF export failed");
 
-For multi-page A4 PDF, separate blocks with a line containing:
----ASM---
+            alert(error.message || "Unable to export A4 PDF.");
 
-Example:
+        } finally {
 
-<h1>শিৰোনাম</h1>
-<p>Your Assamese text goes here...</p>"
-                    ></textarea>
+            if (frame.parentNode) {
+                frame.parentNode.removeChild(frame);
+            }
 
-                </div>
+            if (triggerButton) {
+                setButtonState(triggerButton, false, originalLabel);
+            }
 
+            isExporting = false;
 
-                <!-- RUN BUTTON -->
-                <button id="runDesign" class="primary-button">
-                    <span>Run Design</span>
-                </button>
+        }
 
+    }
 
-                <!-- RATIO SETTINGS -->
-                <div class="settings-section">
 
-                    <div class="section-heading">
-                        <div>
-                            <h3>Canvas Settings</h3>
-                            <p>Choose your output dimensions (PNG export only).</p>
-                        </div>
-                    </div>
+    /* ================================================
+       MAIN IMAGE EXPORT FUNCTION
+    ================================================ */
 
-                    <label for="aspectRatio">Aspect Ratio</label>
+    async function exportDesign() {
 
-                    <select id="aspectRatio">
-                        <option value="1:1" selected>1:1 — Square</option>
-                        <option value="16:9">16:9 — Landscape</option>
-                        <option value="9:16">9:16 — Portrait</option>
-                        <option value="4:3">4:3 — Standard</option>
-                        <option value="4:5">4:5 — Portrait Social</option>
-                    </select>
+        if (isExporting || isRendering) return;
 
-                    <div class="dimension-info">
-                        <span>Output Dimensions</span>
-                        <strong id="dimensionLabel">2160 × 2160 px</strong>
-                    </div>
+        isExporting = true;
 
-                </div>
+        setButtonState(
+            exportButton,
+            true,
+            "Preparing Export..."
+        );
 
+        setPreviewStatus("Exporting");
 
-                <!-- EXPORT SETTINGS (IMAGE) -->
-                <div class="settings-section">
+        let canvas = null;
 
-                    <div class="section-heading">
-                        <div>
-                            <h3>Image Export</h3>
-                            <p>Export your design as a high-resolution image (uses selected aspect ratio).</p>
-                        </div>
-                    </div>
+        try {
 
-                    <label for="exportFormat">Image Format</label>
+            const format = exportFormat.value;
 
-                    <select id="exportFormat">
-                        <option value="png" selected>PNG Image</option>
-                        <option value="jpg">JPG Image</option>
-                        <option value="webp">WebP Image</option>
-                    </select>
+            canvas = await generateCanvas();
 
-                    <button id="exportDesign" class="export-button">
-                        Save Image
-                    </button>
+            await exportImage(canvas, format);
 
-                </div>
+            setPreviewStatus("Export successful");
 
+        } catch (error) {
 
-                <!-- EXPORT SETTINGS (A4 PDF) -->
-                <div class="settings-section">
+            console.error("Export error:", error);
 
-                    <div class="section-heading">
-                        <div>
-                            <h3>A4 PDF Export</h3>
-                            <p>Export as a real A4 document (210 × 297 mm) with automatic multi-page flow. Independent of aspect ratio.</p>
-                        </div>
-                    </div>
+            setPreviewStatus("Export failed");
 
-                    <div class="editor-toolbar">
-                        <button type="button" class="secondary-button" id="exportA4Portrait">
-                            A4 Portrait PDF
-                        </button>
-                        <button type="button" class="secondary-button" id="exportA4Landscape">
-                            A4 Landscape PDF
-                        </button>
-                    </div>
+            alert(
+                error.message ||
+                "Unable to export design. Please check your code and assets."
+            );
 
-                </div>
+        } finally {
 
-            </section>
+            if (canvas) {
 
+                canvas.width = 1;
+                canvas.height = 1;
 
-            <!-- RIGHT: LIVE PREVIEW -->
-            <section class="preview-panel">
+            }
 
-                <div class="preview-header">
+            isExporting = false;
 
-                    <div>
-                        <h2>Live Preview</h2>
-                        <p>Your rendered design will appear here.</p>
-                    </div>
+            setButtonState(
+                exportButton,
+                false,
+                "Save Image"
+            );
 
-                    <span id="previewStatus" class="preview-badge">
-                        Waiting
-                    </span>
+        }
 
-                </div>
+    }
 
 
-                <!-- PREVIEW CANVAS -->
-                <div class="preview-workspace">
+    /* ================================================
+       IMPORT HTML FILE
+    ================================================ */
 
-                    <div id="canvasWrapper" class="canvas-wrapper">
+    codeFile.addEventListener("change", async (event) => {
 
-                        <iframe
-                            id="designPreview"
-                            title="Thumbnail Design Preview"
-                            sandbox="allow-scripts allow-same-origin"
-                        ></iframe>
+        const file = event.target.files?.[0];
 
-                    </div>
+        if (!file) return;
 
-                </div>
+        const allowedExtensions = [
+            "html",
+            "htm",
+            "txt"
+        ];
 
+        const extension = file.name
+            .split(".")
+            .pop()
+            .toLowerCase();
 
-                <div class="preview-footer">
+        if (!allowedExtensions.includes(extension)) {
 
-                    <span id="previewRatio">Ratio: 1:1</span>
+            alert("Please select a valid HTML or TXT file.");
 
-                    <span id="previewResolution">
-                        2160 × 2160 px
-                    </span>
+            codeFile.value = "";
 
-                </div>
+            return;
 
-            </section>
+        }
 
-        </main>
+        if (file.size > 2 * 1024 * 1024) {
 
+            alert("Maximum allowed design code size is 2 MB.");
 
-        <!-- FOOTER -->
-        <footer class="app-footer">
-            <span>Thumbnail Designer.dev</span>
-            <span>Design. Render. Export.</span>
-        </footer>
+            codeFile.value = "";
 
-    </div>
+            return;
 
-</body>
-</html>
+        }
+
+        try {
+
+            const source = await file.text();
+
+            codeInput.value = source;
+
+            lastRenderedCode = "";
+
+            setCodeStatus(`Imported: ${file.name}`);
+
+            setPreviewStatus("Ready to run");
+
+        } catch (error) {
+
+            alert("Unable to read selected file.");
+
+        }
+
+        codeFile.value = "";
+
+    });
+
+
+    /* ================================================
+       CLEAR CODE
+    ================================================ */
+
+    clearButton.addEventListener("click", () => {
+
+        const confirmed = confirm(
+            "Are you sure you want to clear the current design code?"
+        );
+
+        if (!confirmed) return;
+
+        codeInput.value = "";
+
+        lastRenderedCode = "";
+
+        iframe.srcdoc = "";
+
+        setCodeStatus("No design loaded");
+
+        setPreviewStatus("Waiting");
+
+    });
+
+
+    /* ================================================
+       RUN DESIGN BUTTON
+    ================================================ */
+
+    runButton.addEventListener("click", renderDesign);
+
+
+    /* ================================================
+       IMAGE EXPORT BUTTON
+    ================================================ */
+
+    exportButton.addEventListener("click", exportDesign);
+
+
+    /* ================================================
+       A4 PDF EXPORT BUTTONS
+    ================================================ */
+
+    if (exportA4PortraitBtn) {
+
+        exportA4PortraitBtn.addEventListener("click", () => {
+            exportA4PDF("portrait");
+        });
+
+    }
+
+    if (exportA4LandscapeBtn) {
+
+        exportA4LandscapeBtn.addEventListener("click", () => {
+            exportA4PDF("landscape");
+        });
+
+    }
+
+
+    /* ================================================
+       ASPECT RATIO CHANGE
+    ================================================ */
+
+    aspectRatio.addEventListener("change", async () => {
+
+        updateDimensions();
+
+        if (codeInput.value.trim()) {
+
+            await renderDesign();
+
+        }
+
+    });
+
+
+    /* ================================================
+       CODE EDITOR CHANGE DETECTION
+    ================================================ */
+
+    codeInput.addEventListener("input", () => {
+
+        if (
+            lastRenderedCode &&
+            codeInput.value.trim() !== lastRenderedCode
+        ) {
+
+            setCodeStatus("Unsaved code changes");
+
+        } else if (!codeInput.value.trim()) {
+
+            setCodeStatus("No design loaded");
+
+        }
+
+    });
+
+
+    /* ================================================
+       RESPONSIVE RESIZING
+    ================================================ */
+
+    if ("ResizeObserver" in window) {
+
+        resizeObserver = new ResizeObserver(() => {
+            updatePreviewGeometry();
+        });
+
+        resizeObserver.observe(previewWorkspace);
+
+    } else {
+
+        window.addEventListener(
+            "resize",
+            updatePreviewGeometry
+        );
+
+    }
+
+
+    /* ================================================
+       INITIALIZE APPLICATION
+    ================================================ */
+
+    function initialize() {
+
+        updateDimensions();
+
+        setPreviewStatus("Waiting");
+
+        setCodeStatus("No design loaded");
+
+        updatePreviewGeometry();
+
+    }
+
+    initialize();
+
+
+})();
