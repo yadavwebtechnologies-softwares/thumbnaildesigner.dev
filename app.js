@@ -371,6 +371,10 @@
                     overflow: hidden !important;
                 }
 
+                body {
+                    font-weight: 600;
+                }
+
             </style>
         `;
 
@@ -1082,6 +1086,7 @@ body {
     font-family: "Jyotirupa", "Noto Sans Assamese", sans-serif;
     line-height: 1.5;
     color: #000000;
+    font-weight: 600;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
