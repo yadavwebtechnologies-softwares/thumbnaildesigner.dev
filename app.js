@@ -680,21 +680,15 @@
 
         const { html2canvas } = await loadRequiredLibraries();
 
-        // Round base dimensions to integers to avoid sub-pixel
-        // mismatch in html2canvas (which would cause 1px distortion).
-        const baseW = Math.round(config.baseWidth);
-        const baseH = Math.round(config.baseHeight);
-        const captureScale = config.width / baseW;
-
         const originalCanvas = await html2canvas(
             doc.documentElement,
             {
 
-                width: config.width,
-                height: config.height,
+                width: config.baseWidth,
+                height: config.baseHeight,
 
-                windowWidth: baseW,
-                windowHeight: baseH,
+                windowWidth: config.baseWidth,
+                windowHeight: config.baseHeight,
 
                 x: 0,
                 y: 0,
@@ -702,7 +696,7 @@
                 scrollX: 0,
                 scrollY: 0,
 
-                scale: captureScale,
+                scale: 2,
 
                 backgroundColor: null,
 
@@ -947,15 +941,41 @@
 
     function bodyOfBlock(block) {
 
-        const m = block.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+        const html = String(block).trim();
 
-        if (m) return m[1];
+        /* 1. Pull out every <style> block (head or body) */
+        const styles = [];
+        html.replace(
+            /<style[^>]*>[\s\S]*?<\/style>/gi,
+            function (s) {
+                styles.push(s);
+                return "";
+            }
+        );
 
-        return block
-            .replace(/<!DOCTYPE[^>]*>/gi, "")
-            .replace(/<head[\s\S]*?<\/head>/gi, "")
-            .replace(/<\/?html[^>]*>/gi, "")
-            .replace(/<body[^>]*>|<\/body>/gi, "");
+        /* 2. Get body content (or fall back to whole doc minus wrappers) */
+        let body = html;
+
+        const bm = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+
+        if (bm) {
+            body = bm[1];
+        } else {
+            body = html
+                .replace(/<!DOCTYPE[^>]*>/gi, "")
+                .replace(/<head[\s\S]*?<\/head>/gi, "")
+                .replace(/<\/?html[^>]*>/gi, "")
+                .replace(/<body[^>]*>|<\/body>/gi, "");
+        }
+
+        /* 3. Strip leftover style tags from body (we already have them) */
+        body = body.replace(
+            /<style[^>]*>[\s\S]*?<\/style>/gi,
+            ""
+        );
+
+        /* 4. Return styles + body together so PDF keeps all CSS */
+        return styles.join("\n") + "\n" + body;
 
     }
 
