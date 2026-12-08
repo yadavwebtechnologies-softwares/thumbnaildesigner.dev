@@ -162,29 +162,29 @@
        LIB LOADER (html2canvas only)
     ================================================ */
 
-    function loadHtml2Canvas() {
+    function loadHtmlToImage() {
         return new Promise((resolve, reject) => {
-            if (window.html2canvas) return resolve(window.html2canvas);
+            if (window.htmlToImage) return resolve(window.htmlToImage);
 
-            const existing = document.querySelector('script[data-library="html2canvas"]');
+            const existing = document.querySelector('script[data-library="html-to-image"]');
             if (existing) {
                 existing.addEventListener("load", () => {
-                    window.html2canvas ? resolve(window.html2canvas)
-                                       : reject(new Error("html2canvas init failed"));
+                    window.htmlToImage ? resolve(window.htmlToImage)
+                                       : reject(new Error("html-to-image init failed"));
                 }, { once: true });
-                existing.addEventListener("error", () => reject(new Error("html2canvas load failed")), { once: true });
+                existing.addEventListener("error", () => reject(new Error("html-to-image load failed")), { once: true });
                 return;
             }
 
             const s = document.createElement("script");
-            s.src = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";
+            s.src = "https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js";
             s.async = true;
             s.crossOrigin = "anonymous";
-            s.dataset.library = "html2canvas";
-            s.onload = () => window.html2canvas
-                ? resolve(window.html2canvas)
-                : reject(new Error("html2canvas init failed"));
-            s.onerror = () => reject(new Error("Unable to load html2canvas."));
+            s.dataset.library = "html-to-image";
+            s.onload = () => window.htmlToImage
+                ? resolve(window.htmlToImage)
+                : reject(new Error("html-to-image init failed"));
+            s.onerror = () => reject(new Error("Unable to load html-to-image."));
             document.head.appendChild(s);
         });
     }
@@ -213,7 +213,7 @@
                     font-display: block;
                 }
                 ${assamese ? `
-                body, body * {
+                body, body *, body *, body *::before, body *::after {
                     font-family: "Jyotirupa", "Noto Sans Assamese", sans-serif !important;
                 }
                 ` : ""}
@@ -381,26 +381,20 @@
         await waitForImages(doc);
         await waitForPaint();
 
-        const html2canvas = await loadHtml2Canvas();
+        const htmlToImage = await loadHtmlToImage();
 
-        const originalCanvas = await html2canvas(doc.documentElement, {
+        // html-to-image captures via SVG <foreignObject> → uses browser's
+        // native text rendering pipeline → Jyotirupa applies correctly
+        // for Assamese conjuncts (which canvas 2D cannot handle reliably).
+        const originalCanvas = await htmlToImage.toCanvas(doc.documentElement, {
             width: config.baseWidth,
             height: config.baseHeight,
-            windowWidth: config.baseWidth,
-            windowHeight: config.baseHeight,
-            x: 0,
-            y: 0,
-            scrollX: 0,
-            scrollY: 0,
-            scale: 2,
+            pixelRatio: config.width / config.baseWidth,
             backgroundColor: null,
-            useCORS: true,
-            allowTaint: false,
-            logging: false,
-            foreignObjectRendering: false,
-            imageTimeout: 15000,
-            letterRendering: true,
-            removeContainer: true
+            cacheBust: false,
+            skipFonts: false,
+            fontEmbedCSS: "",
+            preferredFontFormat: "truetype"
         });
 
         const finalCanvas = document.createElement("canvas");
