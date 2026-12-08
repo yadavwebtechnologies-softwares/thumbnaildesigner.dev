@@ -8,7 +8,6 @@
 
     <link rel="stylesheet" href="style.css">
 
-    <!-- Jyotirupa font: preload only, applied conditionally by app.js -->
     <link rel="preload"
           href="./fonts/fonts/Jyotirupa.ttf"
           as="font"
@@ -17,6 +16,7 @@
 
     <script src="app.js" defer></script>
 </head>
+
 <body>
 
     <div class="app-container">
@@ -26,12 +26,11 @@
                 <div class="brand-icon">T</div>
                 <div class="brand-info">
                     <h1>Thumbnail Designer<span>.dev</span></h1>
-                    <p>Design & Export Studio</p>
                 </div>
             </div>
             <div class="header-status">
                 <span class="status-dot"></span>
-                Ready
+                <span id="headerStatus">Ready</span>
             </div>
         </header>
 
@@ -39,120 +38,76 @@
 
             <section class="editor-panel">
 
-                <div class="section-heading">
-                    <div>
-                        <h2>Design Editor</h2>
-                        <p>Paste your HTML design. Assamese auto-detected, Jyotirupa auto-applied.</p>
-                    </div>
-                </div>
-
                 <div class="editor-toolbar">
-                    <label for="codeFile" class="secondary-button">Import Code</label>
+                    <label for="codeFile" class="secondary-button">Import</label>
                     <input type="file" id="codeFile" accept=".html,.htm,.txt" hidden>
                     <button id="clearCode" class="secondary-button">Clear</button>
                 </div>
 
                 <div class="code-container">
                     <div class="code-header">
-                        <span>HTML / CSS Design Code</span>
-                        <span id="codeStatus">No design loaded</span>
+                        <span>HTML / CSS</span>
+                        <span id="codeStatus">Empty</span>
                     </div>
                     <textarea id="designCode" spellcheck="false"
-                        placeholder="Paste your complete HTML / CSS design here.
-
-Assamese text is detected automatically — Jyotirupa is applied only when Assamese is present. English renders with your normal fonts.
-
-You do NOT need to write @font-face.
-
-Example:
-<h1>বিনামূলীয়া মক টেষ্ট</h1>
+                        placeholder="<h1>বিনামূলীয়া মক টেষ্ট</h1>
 <p>প্ৰতিদিনে নতুন প্ৰশ্ন</p>"></textarea>
                 </div>
 
                 <button id="runDesign" class="primary-button">
-                    <span>Run Design</span>
+                    Run Design
                 </button>
 
                 <div class="settings-section">
-                    <div class="section-heading">
-                        <div>
-                            <h3>Canvas Settings</h3>
-                            <p>Image output dimensions.</p>
-                        </div>
-                    </div>
                     <label for="aspectRatio">Aspect Ratio</label>
                     <select id="aspectRatio">
-                        <option value="1:1" selected>1:1 — Square</option>
-                        <option value="16:9">16:9 — Landscape</option>
-                        <option value="9:16">9:16 — Portrait</option>
-                        <option value="4:3">4:3 — Standard</option>
-                        <option value="4:5">4:5 — Portrait Social</option>
+                        <option value="1:1" selected>1:1 — Square (2160×2160)</option>
+                        <option value="16:9">16:9 — Landscape (2160×1215)</option>
+                        <option value="9:16">9:16 — Portrait (1215×2160)</option>
+                        <option value="4:3">4:3 — Standard (2160×1620)</option>
+                        <option value="4:5">4:5 — Social (1728×2160)</option>
                     </select>
-                    <div class="dimension-info">
-                        <span>Output Dimensions</span>
-                        <strong id="dimensionLabel">2160 × 2160 px</strong>
-                    </div>
                 </div>
 
                 <div class="settings-section">
-                    <div class="section-heading">
-                        <div>
-                            <h3>Image Export</h3>
-                            <p>High-resolution image (uses selected aspect ratio).</p>
-                        </div>
-                    </div>
-                    <label for="exportFormat">Image Format</label>
+                    <label for="exportFormat">Format</label>
                     <select id="exportFormat">
-                        <option value="png" selected>PNG Image</option>
-                        <option value="jpg">JPG Image</option>
-                        <option value="webp">WebP Image</option>
+                        <option value="png" selected>PNG</option>
+                        <option value="jpg">JPG</option>
+                        <option value="webp">WebP</option>
                     </select>
                     <button id="exportDesign" class="export-button">Save Image</button>
-                </div>
-
-                <div class="settings-section">
-                    <div class="section-heading">
-                        <div>
-                            <h3>A4 PDF Export</h3>
-                            <p>Real A4 (210×297mm), multi-page, image-rendered.</p>
-                        </div>
-                    </div>
-                    <div class="editor-toolbar">
-                        <button type="button" class="secondary-button" id="exportA4Portrait">A4 Portrait PDF</button>
-                        <button type="button" class="secondary-button" id="exportA4Landscape">A4 Landscape PDF</button>
-                    </div>
                 </div>
 
             </section>
 
             <section class="preview-panel">
+
                 <div class="preview-header">
-                    <div>
-                        <h2>Live Preview</h2>
-                        <p>Your rendered design will appear here.</p>
-                    </div>
+                    <h2>Preview</h2>
                     <span id="previewStatus" class="preview-badge">Waiting</span>
                 </div>
 
                 <div class="preview-workspace">
                     <div id="canvasWrapper" class="canvas-wrapper">
                         <iframe id="designPreview"
-                                title="Design Preview"
+                                title="Preview"
                                 sandbox="allow-scripts allow-same-origin"></iframe>
                     </div>
                 </div>
 
                 <div class="preview-footer">
-                    <span id="previewRatio">Ratio: 1:1</span>
-                    <span id="previewResolution">2160 × 2160 px</span>
+                    <span id="previewRatio">1:1</span>
+                    <span id="previewResolution">2160 × 2160</span>
                 </div>
+
             </section>
 
         </main>
 
         <footer class="app-footer">
             <span>Thumbnail Designer.dev</span>
-            <span>Design. Render. Export.</span>
+            <span id="fontStatus">Font: loading…</span>
         </footer>
 
     </div>
