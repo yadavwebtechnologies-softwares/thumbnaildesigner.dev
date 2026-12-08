@@ -1,4 +1,3 @@
-
 /* ==========================================
    THUMBNAIL DESIGNER.DEV
    Main Dashboard Stylesheet
@@ -593,4 +592,9 @@ textarea:focus-visible,
         background: white;
     }
 
+}
+/* A4 PDF buttons — equal width */
+.settings-section .editor-toolbar .secondary-button {
+    flex: 1;
+    min-width: 0;
 }
