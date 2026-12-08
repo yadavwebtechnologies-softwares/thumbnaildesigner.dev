@@ -52,7 +52,7 @@
     let resizeObserver = null;
     let FONT_DATA_URI = null;
 
-    const FONT_URL = new URL("./fonts/fonts/Jyotirupa.ttf", window.location.href).href;
+    const FONT_URL = new URL("./fonts/Jyotirupa.ttf", window.location.href).href;
     const ASSAMESE_RE = /[\u0980-\u09FF]/;
 
 
