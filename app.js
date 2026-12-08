@@ -1009,7 +1009,16 @@
 
     function buildA4Document(source, orientation) {
 
-        let html = source.trim();
+        // Current aspect ratio → numeric value (used to size the banner on A4)
+        const ratioStr = aspectRatio.value || "1:1";
+        const ratioParts = ratioStr.split(":");
+        const rw = parseFloat(ratioParts[0]) || 1;
+        const rh = parseFloat(ratioParts[1]) || 1;
+        const R = rw / rh;
+
+        // A4 printable area (paper 210×297mm minus 15mm margins per side)
+        const A4_W = orientation === "landscape" ? "267mm" : "180mm";
+        const A4_H = orientation === "landscape" ? "180mm" : "267mm";
 
         const printStyle = `
             <style id="a4-print-style">
@@ -1025,106 +1034,109 @@
                     margin: 15mm;
                 }
 
+                /* Override prepareHTML's locked height so page flow works */
+                html, body {
+                    width: auto !important;
+                    height: auto !important;
+                    min-width: 0 !important;
+                    min-height: 0 !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    overflow: visible !important;
+                    background: #ffffff;
+                }
+
+                body {
+                    font-family: "Jyotirupa", "Noto Sans Assamese", sans-serif;
+                    line-height: 1.5;
+                    -webkit-print-color-adjust: exact;
+                    print-color-adjust: exact;
+                }
+
+                /* One A4 content area per design block, centered both axes */
                 .asm-page {
+                    width: ${A4_W};
+                    height: ${A4_H};
+                    margin: 0 auto;
+                    padding: 0;
+                    box-sizing: border-box;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
                     page-break-after: always;
                     break-after: page;
+                    overflow: hidden;
                 }
+
                 .asm-page:last-of-type {
                     page-break-after: auto;
                     break-after: auto;
                 }
 
-                @media print {
+                /* Wrap preserves aspect ratio, sizes to largest fit within A4 */
+                .asm-banner-wrap {
+                    width: min(${A4_W}, calc(${A4_H} * ${R}));
+                    aspect-ratio: ${rw} / ${rh};
+                    overflow: hidden;
+                    box-sizing: border-box;
+                }
 
-                    html, body {
-                        width: auto !important;
-                        height: auto !important;
-                        min-width: 0 !important;
-                        min-height: 0 !important;
-                        margin: 0 !important;
-                        padding: 0 !important;
-                        overflow: visible !important;
-                        background: #ffffff;
-                    }
+                /* Image safety inside the banner */
+                .asm-banner-wrap img {
+                    max-width: 100%;
+                    height: auto;
+                }
 
-                    body {
-                        font-family: "Jyotirupa", "Noto Sans Assamese", sans-serif;
-                        line-height: 1.5;
-                        -webkit-print-color-adjust: exact;
-                        print-color-adjust: exact;
-                    }
+                img, table, tr, pre {
+                    max-width: 100% !important;
+                    page-break-inside: avoid;
+                    break-inside: avoid;
+                }
 
-                    img, table, tr, pre {
-                        max-width: 100% !important;
-                        page-break-inside: avoid;
-                        break-inside: avoid;
-                    }
+                h1, h2, h3, h4 {
+                    page-break-after: avoid;
+                    break-after: avoid;
+                }
 
-                    h1, h2, h3, h4 {
-                        page-break-after: avoid;
-                        break-after: avoid;
-                    }
-
-                    p, li {
-                        orphans: 3;
-                        widows: 3;
-                    }
-
+                p, li {
+                    orphans: 3;
+                    widows: 3;
                 }
 
             </style>
         `;
 
-        // Multi-page mode: blocks separated by ---ASM---
-        if (source.indexOf("---ASM---") !== -1) {
+        // Build one A4 page per block, or one page if no separator
+        let parts;
 
-            const parts = source
+        if (source.indexOf("---ASM---") !== -1) {
+            parts = source
                 .split(/---ASM---/g)
                 .map(block => bodyOfBlock(block.trim()))
                 .filter(block => block);
+        } else if (/<html[\s>]/i.test(source)) {
+            parts = [bodyOfBlock(source)];
+        } else {
+            parts = [source];
+        }
 
-            html = `<!DOCTYPE html>
+        const pagesHTML = parts.map(part => `
+<div class="asm-page">
+    <div class="asm-banner-wrap">
+        ${part}
+    </div>
+</div>`).join("\n");
+
+        return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     ${printStyle}
 </head>
 <body>
-${parts.map(part => `<div class="asm-page">${part}</div>`).join("\n")}
+${pagesHTML}
 </body>
 </html>`;
-
-            return html;
-
-        }
-
-        // Single-block mode
-        if (!/<html[\s>]/i.test(html)) {
-            html = `<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="UTF-8"></head>
-<body>${html}</body>
-</html>`;
-        }
-
-        // Remove the on-screen fixed-size wrapper if present.
-        html = html.replace(
-            /<style id="thumbnail-designer-font">[\s\S]*?<\/style>/gi,
-            ""
-        );
-
-        if (/<\/head>/i.test(html)) {
-            html = html.replace(/<\/head>/i, printStyle + "</head>");
-        } else if (/<body([^>]*)>/i.test(html)) {
-            html = html.replace(
-                /<body([^>]*)>/i,
-                `<head>${printStyle}</head><body$1>`
-            );
-        } else {
-            html = printStyle + html;
-        }
-
-        return html;
 
     }
 
