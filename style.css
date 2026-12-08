@@ -1,6 +1,5 @@
 /* ==========================================
-   THUMBNAIL DESIGNER.DEV
-   Main Dashboard Stylesheet
+   THUMBNAIL DESIGNER.DEV — Stylesheet
 ========================================== */
 
 :root {
@@ -14,7 +13,9 @@
     --primary: #171717;
     --primary-hover: #333333;
     --success: #16a34a;
+    --danger: #dc2626;
     --radius: 8px;
+    --transition: 0.2s ease;
 }
 
 * {
@@ -32,7 +33,9 @@ body {
     background: var(--bg);
     color: var(--text);
     min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
 }
+
 
 /* ==========================================
    APP CONTAINER
@@ -44,7 +47,10 @@ body {
     min-height: 100vh;
     margin: auto;
     padding: 0 28px;
+    display: flex;
+    flex-direction: column;
 }
+
 
 /* ==========================================
    HEADER
@@ -91,12 +97,6 @@ body {
     font-weight: 500;
 }
 
-.brand-info p {
-    color: var(--text-secondary);
-    font-size: 12px;
-    margin-top: 4px;
-}
-
 .header-status {
     display: flex;
     align-items: center;
@@ -106,6 +106,11 @@ body {
     padding: 8px 12px;
     border: 1px solid var(--border);
     border-radius: 30px;
+    transition: border-color var(--transition);
+}
+
+.header-status:hover {
+    border-color: var(--border-dark);
 }
 
 .status-dot {
@@ -114,7 +119,14 @@ body {
     display: inline-block;
     background: var(--success);
     border-radius: 50%;
+    animation: pulse 2s ease-in-out infinite;
 }
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.5; }
+}
+
 
 /* ==========================================
    MAIN DASHBOARD
@@ -126,6 +138,7 @@ body {
     gap: 22px;
     padding: 26px 0;
     align-items: start;
+    flex: 1;
 }
 
 .editor-panel,
@@ -137,38 +150,6 @@ body {
     min-width: 0;
 }
 
-/* ==========================================
-   SECTION HEADINGS
-========================================== */
-
-.section-heading,
-.preview-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 18px;
-}
-
-.section-heading h2,
-.preview-header h2 {
-    font-size: 19px;
-    font-weight: 750;
-    letter-spacing: -0.4px;
-}
-
-.section-heading h3 {
-    font-size: 15px;
-    font-weight: 750;
-}
-
-.section-heading p,
-.preview-header p {
-    color: var(--text-secondary);
-    font-size: 12px;
-    line-height: 1.5;
-    margin-top: 5px;
-}
 
 /* ==========================================
    BUTTONS
@@ -181,7 +162,8 @@ button,
     border-radius: 6px;
     font-size: 13px;
     font-weight: 650;
-    transition: 0.2s ease;
+    transition: background var(--transition), border-color var(--transition),
+                opacity var(--transition), transform var(--transition);
 }
 
 button:focus-visible,
@@ -214,6 +196,10 @@ textarea:focus-visible,
     border-color: #999999;
 }
 
+.secondary-button:active {
+    transform: scale(0.98);
+}
+
 .primary-button {
     width: 100%;
     margin-top: 14px;
@@ -227,6 +213,15 @@ textarea:focus-visible,
 
 .primary-button:hover {
     background: var(--primary-hover);
+}
+
+.primary-button:active {
+    transform: scale(0.99);
+}
+
+.primary-button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
 }
 
 .export-button {
@@ -244,6 +239,16 @@ textarea:focus-visible,
     background: var(--primary-hover);
 }
 
+.export-button:active {
+    transform: scale(0.99);
+}
+
+.export-button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+
 /* ==========================================
    CODE EDITOR
 ========================================== */
@@ -253,6 +258,11 @@ textarea:focus-visible,
     border-radius: 7px;
     overflow: hidden;
     background: #ffffff;
+    transition: border-color var(--transition);
+}
+
+.code-container:focus-within {
+    border-color: #999999;
 }
 
 .code-header {
@@ -296,6 +306,7 @@ textarea:focus-visible,
     outline: none;
 }
 
+
 /* ==========================================
    SETTINGS SECTIONS
 ========================================== */
@@ -306,15 +317,12 @@ textarea:focus-visible,
     border-top: 1px solid var(--border);
 }
 
-.settings-section .section-heading {
-    margin-bottom: 15px;
-}
-
 .settings-section label {
     display: block;
     font-size: 12px;
     font-weight: 700;
     margin-bottom: 9px;
+    color: var(--text);
 }
 
 .settings-section select {
@@ -329,31 +337,13 @@ textarea:focus-visible,
     font-family: inherit;
     font-size: 13px;
     cursor: pointer;
+    transition: border-color var(--transition);
 }
 
 .settings-section select:hover {
     border-color: #999999;
 }
 
-.dimension-info {
-    margin-top: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 12px;
-    background: var(--surface-soft);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-size: 11px;
-    color: var(--text-secondary);
-}
-
-.dimension-info strong {
-    color: var(--text);
-    font-size: 12px;
-    font-weight: 700;
-}
 
 /* ==========================================
    LIVE PREVIEW
@@ -361,10 +351,22 @@ textarea:focus-visible,
 
 .preview-panel {
     min-height: 600px;
+    display: flex;
+    flex-direction: column;
 }
 
 .preview-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
     margin-bottom: 20px;
+}
+
+.preview-header h2 {
+    font-size: 19px;
+    font-weight: 750;
+    letter-spacing: -0.4px;
 }
 
 .preview-badge {
@@ -376,9 +378,11 @@ textarea:focus-visible,
     font-size: 11px;
     font-weight: 650;
     white-space: nowrap;
+    transition: background var(--transition), color var(--transition);
 }
 
 .preview-workspace {
+    flex: 1;
     min-height: 490px;
     padding: 30px;
     border: 1px dashed var(--border-dark);
@@ -399,6 +403,7 @@ textarea:focus-visible,
     justify-content: center;
     align-items: center;
     overflow: hidden;
+    transition: background-color var(--transition);
 }
 
 .canvas-wrapper {
@@ -409,6 +414,12 @@ textarea:focus-visible,
     background: white;
     border-radius: 5px;
     box-shadow: 0 5px 25px rgba(0, 0, 0, 0.13);
+    transition: width 0.25s ease, height 0.25s ease,
+                opacity 0.22s ease, box-shadow 0.25s ease;
+}
+
+.canvas-wrapper:hover {
+    box-shadow: 0 8px 35px rgba(0, 0, 0, 0.18);
 }
 
 #designPreview {
@@ -427,7 +438,9 @@ textarea:focus-visible,
     gap: 10px;
     font-size: 11px;
     color: var(--text-secondary);
+    font-weight: 600;
 }
+
 
 /* ==========================================
    APP FOOTER
@@ -442,10 +455,26 @@ textarea:focus-visible,
     gap: 10px;
     color: var(--text-secondary);
     font-size: 11px;
+    transition: color var(--transition);
 }
 
+
 /* ==========================================
-   RESPONSIVE DESIGN
+   FONT LOADING STATE
+========================================== */
+
+.app-footer #fontStatus {
+    font-weight: 600;
+    transition: color var(--transition);
+}
+
+.app-footer #fontStatus[data-state="error"] {
+    color: var(--danger);
+}
+
+
+/* ==========================================
+   RESPONSIVE — TABLET
 ========================================== */
 
 @media (max-width: 950px) {
@@ -471,6 +500,11 @@ textarea:focus-visible,
     }
 }
 
+
+/* ==========================================
+   RESPONSIVE — MOBILE
+========================================== */
+
 @media (max-width: 600px) {
 
     .app-container {
@@ -493,10 +527,6 @@ textarea:focus-visible,
         font-size: 16px;
     }
 
-    .brand-info p {
-        font-size: 10px;
-    }
-
     .header-status {
         font-size: 10px;
         padding: 7px 9px;
@@ -512,7 +542,6 @@ textarea:focus-visible,
         padding: 15px;
     }
 
-    .section-heading h2,
     .preview-header h2 {
         font-size: 17px;
     }
@@ -541,6 +570,11 @@ textarea:focus-visible,
 
 }
 
+
+/* ==========================================
+   RESPONSIVE — SMALL MOBILE
+========================================== */
+
 @media (max-width: 360px) {
 
     .brand-info h1 {
@@ -562,17 +596,16 @@ textarea:focus-visible,
 
 }
 
+
 /* ==========================================
-   PRINT
+   PRINT (browser-level, minimal)
 ========================================== */
 
 @media print {
 
     .app-header,
     .editor-panel,
-    .app-footer,
-    .preview-header,
-    .preview-footer {
+    .app-footer {
         display: none !important;
     }
 
@@ -592,9 +625,25 @@ textarea:focus-visible,
         background: white;
     }
 
+    .canvas-wrapper {
+        box-shadow: none;
+    }
+
 }
-/* A4 PDF buttons — equal width */
-.settings-section .editor-toolbar .secondary-button {
-    flex: 1;
-    min-width: 0;
+
+
+/* ==========================================
+   ACCESSIBILITY — reduced motion
+========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+
 }
