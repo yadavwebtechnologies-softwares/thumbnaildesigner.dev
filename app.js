@@ -43,6 +43,35 @@
 
     const FONT_URL = new URL("./fonts/fonts/Jyotirupa.ttf", window.location.href).href;
 
+    /* Base64 font data — loaded once, used for html2canvas + PDF export
+       so external font URLs are never fetched inside export iframes. */
+    let FONT_DATA_URI = null;
+
+    async function preloadFontData() {
+        try {
+            const res = await fetch(FONT_URL);
+            if (!res.ok) throw new Error(`Font fetch failed: HTTP ${res.status}`);
+            const blob = await res.blob();
+            if (blob.size < 1024) throw new Error(`Font file too small (${blob.size} bytes) — likely corrupt.`);
+            FONT_DATA_URI = await new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onload = () => resolve(r.result);
+                r.onerror = () => reject(new Error("FileReader failed"));
+                r.readAsDataURL(blob);
+            });
+            console.log(`[font] Jyotirupa preloaded: ${blob.size} bytes`);
+        } catch (err) {
+            console.error("[font] Preload failed:", err);
+            alert(
+                "Jyotirupa font could not be loaded.\n\n" +
+                "Expected at: " + FONT_URL + "\n\n" +
+                "Reason: " + err.message + "\n\n" +
+                "Exports will use fallback fonts until this is fixed."
+            );
+            FONT_DATA_URI = null;
+        }
+    }
+
     /* ---------- ASSAMESE DETECTION ---------- */
     // Assamese uses the Bengali script block U+0980–U+09FF
     const ASSAMESE_RE = /[\u0980-\u09FF]/;
@@ -143,12 +172,14 @@
 
         const assamese = hasAssamese(source);
 
+        const fontSrc = FONT_DATA_URI || FONT_URL;
+
         const fontStyle = `
             <style id="thumbnail-designer-font">
                 @font-face {
                     font-family: "Jyotirupa";
-                    src: url("${FONT_URL}") format("truetype");
-                    font-display: swap;
+                    src: url("${fontSrc}") format("truetype");
+                    font-display: block;
                 }
                 ${assamese ? `
                 body, body * {
@@ -282,6 +313,22 @@
 
         const { html2canvas } = await loadRequiredLibraries();
 
+        // Verify font is really loaded before capture
+        if (doc.fonts && hasAssamese(source)) {
+            try {
+                await doc.fonts.load('16px "Jyotirupa"');
+                await doc.fonts.ready;
+                if (!doc.fonts.check('16px "Jyotirupa"')) {
+                    throw new Error("Jyotirupa not loaded in preview iframe.");
+                }
+            } catch (e) {
+                console.error("[IMG] Font check failed:", e);
+                throw new Error(
+                    "Jyotirupa failed to load. Check /fonts/fonts/Jyotirupa.ttf."
+                );
+            }
+        }
+
         const originalCanvas = await html2canvas(doc.documentElement, {
             width: config.baseWidth,
             height: config.baseHeight,
@@ -295,9 +342,10 @@
             allowTaint: false,
             logging: false,
             foreignObjectRendering: false,
-            imageTimeout: 15000
+            imageTimeout: 15000,
+            letterRendering: true,
+            removeContainer: true
         });
-
         const finalCanvas = document.createElement("canvas");
         finalCanvas.width  = config.width;
         finalCanvas.height = config.height;
@@ -434,8 +482,8 @@
 <style>
 @font-face {
     font-family: "Jyotirupa";
-    src: url("${FONT_URL}") format("truetype");
-    font-display: swap;
+    src: url("${FONT_DATA_URI || FONT_URL}") format("truetype");
+    font-display: block;
 }
 * { box-sizing: border-box; }
 html, body { margin:0; padding:0; background:#ffffff; overflow:visible; }
@@ -469,12 +517,21 @@ p, li { orphans:3; widows:3; }
             const idoc = frame.contentDocument;
             if (!idoc) throw new Error("Unable to create A4 document.");
 
-            // Wait for font
+            // Wait for font — MUST succeed, else fail loudly
             if (idoc.fonts) {
                 try {
                     await idoc.fonts.load('16px "Jyotirupa"');
                     await idoc.fonts.ready;
-                } catch(e) { console.warn("A4 font wait warning:", e); }
+                    if (!idoc.fonts.check('16px "Jyotirupa"')) {
+                        throw new Error("Jyotirupa not available in PDF render context.");
+                    }
+                } catch (e) {
+                    console.error("[PDF] Font check failed:", e);
+                    throw new Error(
+                        "Jyotirupa failed to load in the PDF renderer. " +
+                        "Verify /fonts/fonts/Jyotirupa.ttf exists and is a valid TTF."
+                    );
+                }
             }
             await waitForImages(idoc);
             await waitForPaint();
@@ -502,7 +559,9 @@ p, li { orphans:3; widows:3; }
                 allowTaint: false,
                 logging: false,
                 foreignObjectRendering: false,
-                imageTimeout: 15000
+                imageTimeout: 15000,
+                letterRendering: true,
+                removeContainer: true
             });
 
             const canvasW = canvas.width;
@@ -624,10 +683,15 @@ p, li { orphans:3; widows:3; }
         window.addEventListener("resize", updatePreviewGeometry);
     }
 
-    function initialize(){
+    async function initialize(){
+        setPreviewStatus("Loading font...");
+        setCodeStatus("Loading font...");
+
+        await preloadFontData();
+
         updateDimensions();
-        setPreviewStatus("Waiting");
-        setCodeStatus("No design loaded");
+        setPreviewStatus(FONT_DATA_URI ? "Ready" : "Font missing");
+        setCodeStatus(FONT_DATA_URI ? "No design loaded" : "⚠ Font not loaded — check console");
         updatePreviewGeometry();
     }
     initialize();
