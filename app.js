@@ -20,6 +20,9 @@
     const clearButton = document.getElementById("clearCode");
     const exportButton = document.getElementById("exportDesign");
 
+    const printPortraitBtn = document.getElementById("printPortrait");
+    const printLandscapeBtn = document.getElementById("printLandscape");
+
     const aspectRatio = document.getElementById("aspectRatio");
     const exportFormat = document.getElementById("exportFormat");
 
@@ -980,6 +983,210 @@
 
 
     /* ================================================
+       A4 PRINT (additive)
+
+       Opens the native print dialog with the design
+       laid out on A4 pages (portrait / landscape).
+
+       - Font linkage is injected automatically.
+       - Optional multi-page: separate blocks with a
+         line containing only:  ---ASM---
+       - Users never paste @font-face in their code.
+    ================================================ */
+
+    function bodyOfBlock(block) {
+
+        const m = block.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+        if (m) return m[1];
+
+        return block
+            .replace(/<!DOCTYPE[^>]*>/gi, "")
+            .replace(/<head[\s\S]*?<\/head>/gi, "")
+            .replace(/<\/?html[^>]*>/gi, "")
+            .replace(/<body[^>]*>|<\/body>/gi, "");
+
+    }
+
+    function buildA4Document(source, orientation) {
+
+        let html = source.trim();
+
+        const printStyle = `
+            <style id="a4-print-style">
+
+                @font-face {
+                    font-family: "Jyotirupa";
+                    src: url("${FONT_URL}") format("truetype");
+                    font-display: swap;
+                }
+
+                @page {
+                    size: A4 ${orientation};
+                    margin: 15mm;
+                }
+
+                .asm-page {
+                    page-break-after: always;
+                    break-after: page;
+                }
+                .asm-page:last-of-type {
+                    page-break-after: auto;
+                    break-after: auto;
+                }
+
+                @media print {
+
+                    html, body {
+                        width: auto !important;
+                        height: auto !important;
+                        min-width: 0 !important;
+                        min-height: 0 !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        overflow: visible !important;
+                        background: #ffffff;
+                    }
+
+                    body {
+                        font-family: "Jyotirupa", "Noto Sans Assamese", sans-serif;
+                        line-height: 1.5;
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                    }
+
+                    img, table, tr, pre {
+                        max-width: 100% !important;
+                        page-break-inside: avoid;
+                        break-inside: avoid;
+                    }
+
+                    h1, h2, h3, h4 {
+                        page-break-after: avoid;
+                        break-after: avoid;
+                    }
+
+                    p, li {
+                        orphans: 3;
+                        widows: 3;
+                    }
+
+                }
+
+            </style>
+        `;
+
+        // Multi-page mode: blocks separated by ---ASM---
+        if (source.indexOf("---ASM---") !== -1) {
+
+            const parts = source
+                .split(/---ASM---/g)
+                .map(block => bodyOfBlock(block.trim()))
+                .filter(block => block);
+
+            html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    ${printStyle}
+</head>
+<body>
+${parts.map(part => `<div class="asm-page">${part}</div>`).join("\n")}
+</body>
+</html>`;
+
+            return html;
+
+        }
+
+        // Single-block mode
+        if (!/<html[\s>]/i.test(html)) {
+            html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"></head>
+<body>${html}</body>
+</html>`;
+        }
+
+        // Remove the on-screen fixed-size wrapper if present.
+        html = html.replace(
+            /<style id="thumbnail-designer-font">[\s\S]*?<\/style>/gi,
+            ""
+        );
+
+        if (/<\/head>/i.test(html)) {
+            html = html.replace(/<\/head>/i, printStyle + "</head>");
+        } else if (/<body([^>]*)>/i.test(html)) {
+            html = html.replace(
+                /<body([^>]*)>/i,
+                `<head>${printStyle}</head><body$1>`
+            );
+        } else {
+            html = printStyle + html;
+        }
+
+        return html;
+
+    }
+
+    function printA4(orientation) {
+
+        const source = codeInput.value.trim();
+
+        if (!source) {
+            alert("Please enter or import your design code first.");
+            return;
+        }
+
+        const html = buildA4Document(source, orientation);
+
+        const frame = document.createElement("iframe");
+        frame.setAttribute("aria-hidden", "true");
+        frame.style.cssText =
+            "position:fixed;left:-9999px;top:0;width:1px;height:1px;border:0;opacity:0;";
+
+        frame.onload = async () => {
+
+            const win = frame.contentWindow;
+            const doc = frame.contentDocument;
+
+            if (!doc) {
+                if (frame.parentNode) frame.parentNode.removeChild(frame);
+                return;
+            }
+
+            try {
+                if (doc.fonts) {
+                    await doc.fonts.load('16px "Jyotirupa"');
+                    await doc.fonts.ready;
+                }
+            } catch (error) {
+                console.warn("A4 font wait warning:", error);
+            }
+
+            setTimeout(() => {
+
+                try {
+                    win.focus();
+                    win.print();
+                } catch (error) {
+                    console.error("A4 print error:", error);
+                }
+
+                setTimeout(() => {
+                    if (frame.parentNode) frame.parentNode.removeChild(frame);
+                }, 2000);
+
+            }, 120);
+
+        };
+
+        frame.srcdoc = html;
+        document.body.appendChild(frame);
+
+    }
+
+
+    /* ================================================
        MAIN EXPORT FUNCTION
     ================================================ */
 
@@ -1151,6 +1358,19 @@
     ================================================ */
 
     exportButton.addEventListener("click", exportDesign);
+
+
+    /* ================================================
+       A4 PRINT BUTTONS (additive)
+    ================================================ */
+
+    if (printPortraitBtn) {
+        printPortraitBtn.addEventListener("click", () => printA4("portrait"));
+    }
+
+    if (printLandscapeBtn) {
+        printLandscapeBtn.addEventListener("click", () => printA4("landscape"));
+    }
 
 
     /* ================================================
