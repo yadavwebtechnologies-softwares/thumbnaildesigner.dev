@@ -61,3 +61,22 @@ GitHub: https://github.com/yadavwebtechnologies-softwares
 
 ### Exported Design
 ![Exported Design](screenshots/exported-design.png)
+## Application Screenshots
+
+### PIN Gate
+![PIN Gate](screenshots/pin.png)
+
+### Create Module 1
+![Create Module 1](screenshots/create-module-1.png)
+
+### Create Module 2
+![Create Module 2](screenshots/create-module-2.png)
+
+### Module 1A Preview
+![Module 1A Preview](screenshots/module-1a-preview.png)
+
+### Module 2A Preview
+![Module 2A Preview](screenshots/module-2a-preview.png)
+
+### Settings
+![Settings](screenshots/settings.png)
